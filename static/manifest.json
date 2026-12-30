@@ -1,0 +1,17 @@
+{
+  "name": "DWARF 3 Smart Scheduler",
+  "short_name": "DWARF 3 Plan",
+  "description": "Text-to-schedule deep-sky planner and native Wi-Fi sync for DWARF 3 smart telescopes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c1015",
+  "theme_color": "#0c1015",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

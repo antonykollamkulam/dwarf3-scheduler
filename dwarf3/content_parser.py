@@ -42,7 +42,7 @@ compact_range_re = re.compile(r"(?<![\w:.])(\d{4})\s*(?:-|to)\s*(\d{4})(?![\w:])
 DURATION_RE = re.compile(r"\bfor\s+(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", I)
 DURATION2_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(hours?|hrs?)\b", I)
 SHUTTER_RE = re.compile(r"(?<![\w./:])(\d+\s*/\s*\d+|\d+(?:\.\d+)?)\s*(?:seconds|second|secs|sec|s|\"|″|”)(?![a-z])", I)
-SHUTTER_MIN_RE = re.compile(r"(?<![\w./:])(\d+(?:\.\d+)?)\s*(?:minutes|minute|mins|min)\b", I)
+MIN_TOKEN_RE = re.compile(r"(?<![\w./:])(\d+(?:\.\d+)?)\s*(?:minutes|minute|mins|min)\b", I)
 GAIN_RE = re.compile(r"\b(?:gain|iso)\s*[:=]?\s*(\d+)\b|\bg\s?(\d{1,3})\b", I)
 FRAMES_RE = re.compile(r"\b(\d+)\s*(?:frames?|shots?|subs?|exposures?|imgs?|images?|qty|count)\b|(?<![\w.])[x×]\s?(\d+)\b|\b(\d+)\s*[x×](?![\w\d])", I)
 FILTER_HO_RE = re.compile(r"\bHO\b")
@@ -54,14 +54,19 @@ HEADER_WORDS = {
     "shutter", "exposure", "exp", "sub", "subs", "gain", "iso", "frames", "frame", "count", "qty", "shots", "mosaic", "ra", "dec", "duration",
 }
 INT_RE = re.compile(r"(?<![\w./:])\d+(?![\w/:])")
-DESIG_BEFORE_RE = re.compile(r"\b(M|NGC|IC|C|SH2?|B|Cr|Mel|Tr|Stock)\s*-?$", I)
+DESIG_BEFORE_RE = re.compile(
+    r"\b(M|Messier|NGC|IC|C|Caldwell|SH2?|Sharpless|B|Barnard|Cr|Collinder|Mel|Melotte|Tr|Trumpler|Stock|LDN|LBN|UGC|PGC|ARP|Abell|Part|Session|Round)\s*-?$",
+    I,
+)
 LABEL_LEFTOVER_RE = re.compile(r"\b(filter|shutter|exposure|exp|gain|iso|frames?|subs?|count|qty|time|target|start|end|from|at)\b\s*[:=]?", I)
-AGAIN_WORDS = re.compile(r"\b(again|same|repeat|cont\.?|part\s*\d+)\b", I)
+AGAIN_WORDS = re.compile(r"\b(again|same|repeat|cont\.?|part\s*\d+|session\s*\d+|round\s*\d+)\b", I)
 UNIT_WORDS = {
     "s", "sec", "secs", "second", "seconds", "min", "mins", "h", "hr", "hrs", "hour", "hours",
     "frames", "frame", "subs", "sub", "shots", "gain", "iso", "filter", "to", "from", "till", "until", "for", "pm", "am",
-    "duo", "band", "duo-band", "duoband", "dual", "astro", "vis", "x", "and", "then", "narrowband",
+    "duo", "band", "duo-band", "duoband", "dual", "dual-band", "astro", "vis", "visible", "clear",
+    "uv", "ir", "cut", "ho", "ha", "oiii", "x", "and", "then", "narrowband", "mosaic",
 }
+PAREN_CONT_RE = re.compile(r"^\s*\((?:M|NGC|IC|C|SH2?)\s*[-]?\s*\d+[A-Z]?\)", I)
 
 
 class Clock:
@@ -84,6 +89,11 @@ class Row:
         self.shutter: str | None = None
         self.gain: str | None = None
         self.frames: str | None = None
+        self.gain_from_bare = False
+        self.frames_from_bare = False
+        self.mosaic = False
+        self.h_scale = 100
+        self.v_scale = 100
         self.errors: list[str] = []
         self.blocked = False
 
@@ -125,7 +135,7 @@ def parse_clock(tok_in: str) -> Clock:
             bad = "hour " + parts[0] + " is not a valid hour"
         elif m > 59:
             bad = "minute " + parts[1] + " is not valid"
-        elif mer is not None and h > 12:
+        elif mer is not None and (h > 12 or h == 0):
             bad = f"hour {h} cannot be combined with {mer}"
         return Clock(t, h, m, mer, bad)
     if len(core) == 4 and core.isdigit():
@@ -136,7 +146,7 @@ def parse_clock(tok_in: str) -> Clock:
         h = int(core)
     except ValueError:
         return Clock(t, None, 0, mer, f"'{t}' is not a valid time")
-    bad = f"hour {h} is not a valid hour" if h > 23 or (mer is not None and h > 12) else None
+    bad = f"hour {h} is not a valid hour" if h > 23 or (mer is not None and (h > 12 or h == 0)) else None
     return Clock(t, h, 0, mer, bad)
 
 
@@ -148,7 +158,6 @@ def is_header(line: str) -> bool:
     l = line.lower()
     if has_time(l):
         return False
-    words = [w for w in re.split(r"[^\W\d_]+".replace("[^\\W\\d_]+", "[^A-Za-z]+"), l) if w]
     words = [w for w in re.split(r"[^A-Za-z]+", l) if w]
     if not words:
         return False
@@ -163,6 +172,8 @@ def strip_bullet(line: str) -> str:
 def is_continuation(line: str) -> bool:
     if has_time(line) or is_header(line):
         return False
+    if PAREN_CONT_RE.match(line):
+        return True
     words = [w for w in re.split(r"[^A-Za-z\-]+", line.lower()) if w]
     return all(w in UNIT_WORDS for w in words)
 
@@ -215,6 +226,13 @@ def extract_row(row_text: str) -> Row:
     s = row_text.replace("\t", " ").replace("|", " ").replace(",", " ")
     m = MOSAIC_RE.search(s)
     if m:
+        row.mosaic = True
+        if m.group(1) and m.group(2):
+            g1, g2 = float(m.group(1)), float(m.group(2))
+            row.h_scale = max(100, min(180, int(round(g1 * 100 if g1 <= 3.0 else g1))))
+            row.v_scale = max(100, min(180, int(round(g2 * 100 if g2 <= 3.0 else g2))))
+        else:
+            row.h_scale, row.v_scale = 130, 130
         s = _cut(s, *m.span())
     cr = compact_range_re.search(s)
     rm = range_re.search(s)
@@ -260,12 +278,16 @@ def extract_row(row_text: str) -> Row:
     if m:
         row.shutter = m.group(1).replace(" ", "")
         s = _cut(s, *m.span())
-    if row.shutter is None:
-        m = SHUTTER_MIN_RE.search(s)
-        if m:
-            v = float(m.group(1)) * 60
+    # Minutes token: <= 2 min is a shutter (60s/90s/120s max on DWARF 3); >= 3 min is a session duration
+    for mm in list(MIN_TOKEN_RE.finditer(s)):
+        val_min = float(mm.group(1))
+        if val_min <= 2.0 and row.shutter is None:
+            v = val_min * 60
             row.shutter = str(int(v)) if v == int(v) else str(v)
-            s = _cut(s, *m.span())
+            s = _cut(s, *mm.span())
+        elif val_min >= 3.0 and row.duration_min is None:
+            row.duration_min = int(round(val_min))
+            s = _cut(s, *mm.span())
     m = GAIN_RE.search(s)
     if m:
         row.gain = m.group(1) or m.group(2)
@@ -283,15 +305,21 @@ def extract_row(row_text: str) -> Row:
         if len(nums) >= 2:
             row.gain = nums.pop(0)
             row.frames = nums.pop(0)
+            row.gain_from_bare = True
+            row.frames_from_bare = True
         elif len(nums) == 1:
             if int(nums[0]) > 240:
                 row.frames = nums.pop(0)
+                row.frames_from_bare = True
             else:
                 row.gain = nums.pop(0)
+                row.gain_from_bare = True
     elif row.gain is None and nums:
         row.gain = nums.pop(0)
+        row.gain_from_bare = True
     elif row.frames is None and nums:
         row.frames = nums.pop(0)
+        row.frames_from_bare = True
 
     s = LABEL_LEFTOVER_RE.sub(" ", s)
     t = re.sub(r"\s+", " ", s).strip(" -,.:;/×")
@@ -346,6 +374,10 @@ def apply_header_hints(row: Row, row_text: str, hints: list[str] | None) -> None
         return
     gi, fi = hints.index("gain"), hints.index("frames")
     if gi < fi:
+        return
+    # If both gain & frames came from bare integers and the header puts Frames before Gain, swap them!
+    if row.gain_from_bare and row.frames_from_bare and row.gain is not None and row.frames is not None:
+        row.gain, row.frames = row.frames, row.gain
         return
     line = row_text.replace("|", "\t")
     cells = _cells(line)
@@ -650,9 +682,9 @@ def parse_content_schedule(
             "gain": g_name,
             "gain_index": g_idx,
             "frames": frames,
-            "mosaic": False,
-            "horizontal_scale": 100,
-            "vertical_scale": 100,
+            "mosaic": r.mosaic,
+            "horizontal_scale": r.h_scale,
+            "vertical_scale": r.v_scale,
             "max_alt_deg": ev["max_alt_deg"] if ev else None,
             "avg_cloud_pct": ev["avg_cloud_pct"] if ev else None,
             "verdict": ev["verdict"] if ev else "fair",

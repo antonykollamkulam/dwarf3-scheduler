@@ -506,9 +506,11 @@ function renderPlan() {
     const row = document.createElement("div");
     row.className = "task-row";
 
-    const verdictCls = tk.verdict === "great" ? "verdict-great" : tk.verdict === "fair" ? "verdict-fair" : "verdict-bad";
-    const altTxt = tk.max_alt_deg != null ? `Peak ${tk.max_alt_deg}°` : "No coords";
-    const cloudTxt = tk.avg_cloud_pct != null ? ` · ${Math.round(tk.avg_cloud_pct)}% clouds` : "";
+    const verdictCls = tk.push_blocked ? "verdict-bad" : (tk.verdict === "great" ? "verdict-great" : tk.verdict === "fair" ? "verdict-fair" : "verdict-bad");
+    const altTxt = tk.push_blocked ? "Fix time" : (tk.max_alt_deg != null ? `Peak ${tk.max_alt_deg}°` : "No coords");
+    const cloudTxt = (!tk.push_blocked && tk.avg_cloud_pct != null) ? ` · ${Math.round(tk.avg_cloud_pct)}% clouds` : "";
+    const startVal = /^\d{2}:\d{2}$/.test(tk.start_time || "") ? tk.start_time : "";
+    const endVal = /^\d{2}:\d{2}$/.test(tk.end_time || "") ? tk.end_time : "";
 
     row.innerHTML = `
       <div class="task-row-top">
@@ -527,11 +529,11 @@ function renderPlan() {
       <div class="task-fields">
         <div>
           <span class="mini-label">Start</span>
-          <input type="time" class="input mono" data-field="start_time" data-idx="${idx}" value="${tk.start_time}" />
+          <input type="time" class="input mono" data-field="start_time" data-idx="${idx}" value="${startVal}" />
         </div>
         <div>
           <span class="mini-label">End</span>
-          <input type="time" class="input mono" data-field="end_time" data-idx="${idx}" value="${tk.end_time}" />
+          <input type="time" class="input mono" data-field="end_time" data-idx="${idx}" value="${endVal}" />
         </div>
         <div>
           <span class="mini-label">Filter</span>

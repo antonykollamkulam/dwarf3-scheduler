@@ -531,7 +531,7 @@ class DSOCatalog:
                     best_entry = e
 
         if best_entry and best_score >= 0.72:
-            return best_entry, round(best_score, 2)
+            return best_entry, min(0.89, round(best_score, 2))
 
         return None, 0.0
 

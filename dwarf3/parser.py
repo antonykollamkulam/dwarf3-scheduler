@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from dwarf3.astronomy import build_tonight_plan, evaluate_target_window
+from dwarf3.astronomy import build_tonight_plan, daylight_window_warnings, evaluate_target_window
 from dwarf3.catalog import DSOCatalog, format_dec_dms, format_ra_hms, get_catalog, parse_dec_deg, parse_ra_hours
 from dwarf3.tables import (
     TASK_GAP_MIN,
@@ -357,6 +357,9 @@ def _parse_tabular_schedule(
                     v_scale = max(100, min(180, v_scale))
                 else:
                     h_scale, v_scale = 130, 130
+
+        # Warn if this slot starts before dusk or runs past dawn.
+        row_warnings.extend(daylight_window_warnings(lat_deg, lon_deg, tz_name, start_ep, end_ep))
 
         # Evaluate astronomical visibility & cloud cover for this exact scheduled slot!
         ev = None

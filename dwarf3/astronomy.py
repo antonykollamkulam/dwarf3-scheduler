@@ -181,6 +181,55 @@ def get_night_window(
     }
 
 
+def daylight_window_warnings(
+    lat_deg: float,
+    lon_deg: float,
+    tz_name: str,
+    start_s: int,
+    end_s: int,
+) -> list[str]:
+    """Warn when a scheduled slot starts before dusk or runs on past dawn (Sun above -12 deg).
+
+    The DWARF 3 follows the schedule as given, so a slot that runs into daylight can
+    leave the telescope pointing near the Sun. This only warns; it never changes times.
+    """
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz = timezone.utc
+
+    def sun_alt(ep: int) -> float:
+        dt = datetime.fromtimestamp(int(ep), tz=timezone.utc)
+        s_ra, s_dec = sun_radec(dt)
+        return radec_to_altaz(s_ra, s_dec, lat_deg, lon_deg, dt)[0]
+
+    def label(ep: int) -> str:
+        return datetime.fromtimestamp(int(ep), tz=timezone.utc).astimezone(tz).strftime("%H:%M")
+
+    warns: list[str] = []
+    start_alt = sun_alt(start_s)
+    if start_alt > -12.0:
+        warns.append(
+            f"Starts at {label(start_s)} before the sky is dark (Sun {start_alt:.0f} deg). Check this is intended."
+        )
+
+    # Walk the slot (plus the end point). "Past dawn" means the sky was dark and then
+    # brightened again before the slot ended.
+    points = list(range(int(start_s), int(end_s), 5 * 60)) + [int(end_s)]
+    seen_dark = False
+    for t in points:
+        dark = sun_alt(t) <= -12.0
+        if dark:
+            seen_dark = True
+        elif seen_dark:
+            warns.append(
+                f"Runs past dawn: the sky brightens (Sun above -12 deg) from about {label(t)}, "
+                f"before the slot ends at {label(end_s)}. End the slot before dawn."
+            )
+            break
+    return warns
+
+
 def evaluate_target_window(
     dso: dict[str, Any],
     lat_deg: float,

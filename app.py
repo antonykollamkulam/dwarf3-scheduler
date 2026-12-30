@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from dwarf3.astronomy import build_tonight_plan, evaluate_target_window, get_night_window
+from dwarf3.astronomy import build_tonight_plan, daylight_window_warnings, evaluate_target_window, get_night_window
 from dwarf3.catalog import format_dec_dms, format_ra_hms, get_catalog
 from dwarf3.client import Dwarf3Client, build_wire_schedule, is_too_early_for_device
 from dwarf3.parser import parse_user_request
@@ -456,7 +456,8 @@ async def api_evaluate_task(req: EvaluateTaskRequest) -> dict[str, Any]:
         "highlights": ev["highlights"] if ev else [],
         "issues": ev["issues"] if ev else [],
         "curve": ev["curve"] if ev else [],
-        "warnings": ev["issues"] if (ev and not ev["viable"]) else [],
+        "warnings": (ev["issues"] if (ev and not ev["viable"]) else [])
+        + daylight_window_warnings(lat, lon, tz_name, start_ep, end_ep),
     }
 
 
@@ -553,6 +554,16 @@ async def api_device_schedules() -> dict[str, Any]:
 @app.delete("/api/device/schedules/{schedule_id}")
 async def api_device_delete_schedule(schedule_id: str) -> dict[str, Any]:
     return await dwarf_client.delete_schedule(schedule_id)
+
+
+@app.post("/api/device/schedules/{schedule_id}/cancel")
+async def api_device_cancel_schedule(schedule_id: str) -> dict[str, Any]:
+    """Cancel a schedule on the DWARF 3 (CMD_CANCEL_SHOOTING_SCHEDULE, 16101).
+
+    Use this to stop a scheduled session that is waiting or running. Whether the
+    firmware stops a session that is already shooting must be confirmed on the device.
+    """
+    return await dwarf_client.cancel_schedule(schedule_id)
 
 
 @app.get("/api/queue")

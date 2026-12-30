@@ -862,11 +862,25 @@ async function refreshDeviceSchedules() {
             <span class="verdict-pill verdict-great" style="margin-left:6px;">${s.state_label || "Planned"}</span>
             <div class="task-coords">${fmtEpochShort(s.start_time)} – ${fmtEpochTime(s.end_time)}</div>
           </div>
+          <button class="btn btn-ghost btn-sm" data-dev-cancel="${s.schedule_id}">Cancel / Stop</button>
           <button class="btn btn-danger btn-sm" data-dev-del="${s.schedule_id}">Delete</button>
         </div>
         <ul class="device-item-tasks">${tasksHtml}</ul>
       `;
       list.appendChild(el);
+    });
+
+    list.querySelectorAll("[data-dev-cancel]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Cancel this schedule on your DWARF 3? If it is shooting now, check the telescope afterwards.")) return;
+        const r = await api(`/api/device/schedules/${encodeURIComponent(b.dataset.devCancel)}/cancel`, { method: "POST" });
+        if (r.ok) {
+          showToast("Cancel sent to DWARF 3.");
+        } else {
+          showToast(r.error || "Cancel failed.");
+        }
+        await refreshDeviceSchedules();
+      };
     });
 
     list.querySelectorAll("[data-dev-del]").forEach((b) => {

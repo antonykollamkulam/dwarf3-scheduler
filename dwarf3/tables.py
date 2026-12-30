@@ -117,7 +117,11 @@ def normalize_shutter(raw: str | int | float | None, default: str = "15") -> tup
         return entry["name"], entry["index"], entry["seconds"], None
 
     text = str(raw).strip().lower()
-    text = re.sub(r"\b(sec(?:ond)?s?|s)\b", "", text).strip()
+    # Strip a seconds suffix even when glued to the number ("60s", "60sec").
+    # \b never matches between a digit and "s", so "60s" used to fall through
+    # as unrecognized and silently default to 15 s.
+    text = re.sub(r"(?<=\d)\s*(?:seconds|second|secs|sec|s)\b", "", text).strip()
+    text = re.sub(r"^(?:seconds|second|secs|sec|s)\b", "", text).strip()
     text = text.replace("″", "").replace('"', "").strip()
 
     if text in _EXPOSURE_BY_NAME:

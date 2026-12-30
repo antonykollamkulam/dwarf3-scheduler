@@ -28,7 +28,7 @@ Run on any laptop, desktop, or Raspberry Pi on the **same Wi-Fi network as your 
 
 ### macOS / Linux
 ```bash
-git clone <repo-url>
+git clone https://github.com/antonykollamkulam/dwarf3-scheduler.git
 cd dwarf3-scheduler
 chmod +x run.sh
 ./run.sh

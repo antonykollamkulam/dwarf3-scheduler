@@ -501,7 +501,15 @@ def parse_user_request(
             "warnings": [],
         }
 
-    # 1. Try structured/timed table parser first
+    # 1. Content-based parser first (v1.0.1): recognises every value by content, not column position
+    from dwarf3.content_parser import parse_content_schedule
+    content_result = parse_content_schedule(
+        raw, night_date_str, tz_name, lat_deg, lon_deg, min_alt_deg, weather, mount_mode, cat
+    )
+    if content_result is not None:
+        return content_result
+
+    # 1b. Legacy structured/timed table parser
     table_result = _parse_tabular_schedule(
         raw, night_date_str, tz_name, lat_deg, lon_deg, min_alt_deg, weather, mount_mode, cat
     )

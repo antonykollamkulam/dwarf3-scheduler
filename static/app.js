@@ -656,6 +656,11 @@ function renderPlan() {
 
 function openConfirmModal() {
   const warns = computeGapWarnings();
+  const blockedTask = state.tasks.find((t) => t.push_blocked);
+  if (blockedTask) {
+    showToast(`"${blockedTask.name}" has a time problem — edit that row before syncing.`);
+    return;
+  }
   if (warns.some((w) => w.startsWith("Overlap:") || w.includes("no RA/Dec"))) {
     showToast("Fix overlapping times or missing coordinates before syncing.");
     return;
@@ -714,6 +719,7 @@ async function executeSync({ forceQueue = false, replace = false } = {}) {
         mosaic: Boolean(t.mosaic),
         horizontal_scale: Number(t.horizontal_scale) || 100,
         vertical_scale: Number(t.vertical_scale) || 100,
+        push_blocked: Boolean(t.push_blocked),
       })),
       replace,
       queue_if_offline: true,

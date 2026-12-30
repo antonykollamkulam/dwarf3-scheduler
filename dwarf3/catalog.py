@@ -20,6 +20,7 @@ COMMON_ALIASES: dict[str, str] = {
     "christmas tree cluster": "NGC 2264",
     "christmas tree nebula": "NGC 2264",
     "cone nebula": "NGC 2264",
+    "cone": "NGC 2264",
     "fox fur": "NGC 2264",
     "andromeda": "M 31",
     "andromeda galaxy": "M 31",

@@ -185,7 +185,7 @@ def normalize_filter(raw: str | None, default: str = "Astro Filter") -> tuple[st
         f = _FILTER_BY_NAME[text]
         return f["name"], f["index"], None
 
-    if any(k in text for k in ("duo", "dual", "narrow", "nb", "ha", "oiii", "o3")):
+    if text.strip() == "ho" or any(k in text for k in ("duo", "dual", "narrow", "nb", "ha", "oiii", "o3")):
         f = ALLOWED_FILTERS_D3[2]
         return f["name"], f["index"], None
     if any(k in text for k in ("vis", "visible", "ir cut", "ir-cut", "ircut", "uv/ir")):

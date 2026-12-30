@@ -178,6 +178,7 @@ class EvaluateTaskRequest(BaseModel):
     mosaic: bool = False
     horizontal_scale: int = 100
     vertical_scale: int = 100
+    push_blocked: bool = False
     auto_recommend: bool = False
     mount_mode: str | None = None
 
@@ -465,6 +466,9 @@ async def api_evaluate_task(req: EvaluateTaskRequest) -> dict[str, Any]:
 async def api_sync(req: SyncRequest) -> dict[str, Any]:
     if not req.tasks:
         raise HTTPException(status_code=400, detail="Add at least one target before syncing.")
+    blocked = next((t for t in req.tasks if t.push_blocked), None)
+    if blocked is not None:
+        raise HTTPException(status_code=400, detail=f"'{blocked.name}' has a time problem — edit that row before syncing.")
 
     cfg = store.load_settings()
     sorted_tasks = sorted([t.model_dump() for t in req.tasks], key=lambda x: x["start_epoch"])
